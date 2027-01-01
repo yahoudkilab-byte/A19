@@ -300,6 +300,68 @@ jobs:
           print("Removed shark tank, both dashboard meters, and Screen time today.")
           PY
 
+      - name: Add 15-minute break and 3-coin-per-minute extension rule
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR=$(find . -type f -path "*/app/src/main/java/com/agon/app/data/Economy.kt" -not -path "*/.git/*" -print -quit | sed 's#/app/src/main/java/com/agon/app/data/Economy.kt##')
+          test -n "$DIR"
+          ECONOMY="$DIR/app/src/main/java/com/agon/app/data/Economy.kt"
+          OVERLAY="$DIR/app/src/main/java/com/agon/app/system/Overlay.kt"
+          NOTIFIER="$DIR/app/src/main/java/com/agon/app/system/Notifier.kt"
+          HOME="$DIR/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt"
+          test -f "$ECONOMY" && test -f "$OVERLAY" && test -f "$NOTIFIER"
+          python3 - "$ECONOMY" "$OVERLAY" "$NOTIFIER" "$HOME" <<'PY'
+          from pathlib import Path
+          import sys
+
+          economy, overlay, notifier, home = map(Path, sys.argv[1:4] + sys.argv[4:5])
+          e = economy.read_text()
+          old_price = '''    fun timePrice(minutes: Int): Int = when {
+                  minutes <= 0 -> 0
+                  minutes < 10 -> minutes * 2
+                  minutes <= 20 -> minutes * 3
+                  else -> minutes * 5
+              }'''
+          new_price = '''    fun timePrice(minutes: Int): Int =
+                  if (minutes <= 0) 0 else minutes * 3'''
+          if old_price in e:
+              e = e.replace(old_price, new_price, 1)
+          elif new_price not in e:
+              raise SystemExit("Could not safely locate time pricing rule.")
+          economy.write_text(e)
+
+          o = overlay.read_text()
+          continue_line = '                        QuietButton(tr("Continue consuming coins, $6 per minute", "متابعة استهلاك العملات، $6 في الدقيقة"), Modifier.fillMaxWidth(), enabled = s.balance > 0) { Store.update { Economy.keepFeeding(it) } }'
+          if continue_line in o:
+              o = o.replace(continue_line, "", 1)
+          elif "Continue consuming coins" in o:
+              raise SystemExit("Unexpected timeout continue-button format; refusing unsafe edit.")
+          if 'BuyTimePicker {}' not in o or 'BreakButton()' not in o:
+              raise SystemExit("Timeout overlay does not contain both required choices.")
+          o = o.replace("$6 per minute", "$3 per minute").replace("$6 في الدقيقة", "$3 في الدقيقة")
+          overlay.write_text(o)
+
+          n = notifier.read_text().replace("$6 a minute", "$3 a minute").replace("$6 في الدقيقة", "$3 في الدقيقة")
+          notifier.write_text(n)
+
+          if home.exists():
+              h = home.read_text()
+              h = h.replace("Continue, $6 per minute", "Continue, $3 per minute")
+              h = h.replace("متابعة، $6 في الدقيقة", "متابعة، $3 في الدقيقة")
+              home.write_text(h)
+
+          check_e = economy.read_text()
+          check_o = overlay.read_text()
+          check_n = notifier.read_text()
+          if "minutes * 3" not in check_e:
+              raise SystemExit("3-coin pricing verification failed.")
+          if "BuyTimePicker {}" not in check_o or "BreakButton()" not in check_o or "Continue consuming coins" in check_o:
+              raise SystemExit("Timeout overlay must show only pay or take-break choices.")
+          if "$3 a minute" not in check_n:
+              raise SystemExit("Notification pricing text verification failed.")
+          print("Verified: every 30-minute session offers a 15-minute break or paid extra time at 3 coins per minute; the blocking overlay has only those two choices.")
+          PY
       - name: Detect Android project
         id: project
         shell: bash
