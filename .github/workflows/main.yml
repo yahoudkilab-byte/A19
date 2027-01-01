@@ -172,6 +172,20 @@ jobs:
           cd "${{ steps.project.outputs.dir }}"
           ./gradlew --version
 
+      - name: Inspect Kotlin font compile errors
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="${{ steps.project.outputs.dir }}"
+          for FILE in "$DIR/app/src/main/java/com/agon/app/ui/screens/SpinScreen.kt" "$DIR/app/src/main/java/com/agon/app/ui/theme/Theme.kt"; do
+            echo "===== $FILE ====="
+            if [ -f "$FILE" ]; then
+              nl -ba "$FILE" | sed -n '25,85p'
+            else
+              echo "File not found"
+            fi
+          done
+
       - name: Build Android APK
         shell: bash
         run: |
