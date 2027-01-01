@@ -92,6 +92,80 @@ jobs:
           PY
           echo "Patched: $FILE"
 
+      - name: Make shark calm countdown follow Android monotonic clock
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt" -not -path "*/.git/*" -print -quit)
+          test -n "$FILE"
+          python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+
+          if "import android.os.SystemClock" not in s:
+              anchor = "package com.agon.app.ui.screens\\n"
+              if anchor not in s:
+                  raise SystemExit("HomeScreen package declaration not found")
+              s = s.replace(anchor, anchor + "\\nimport android.os.SystemClock", 1)
+
+          old_state = "    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }"
+          new_state = old_state + "\\n    var elapsedNow by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }"
+          if old_state in s:
+              s = s.replace(old_state, new_state, 1)
+          elif "var elapsedNow by remember" not in s:
+              raise SystemExit("HomeScreen clock state not found")
+
+          old_loop = "LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000 - now % 1000) } }"
+          new_loop = "LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); elapsedNow = SystemClock.elapsedRealtime(); delay(1000 - now % 1000) } }"
+          if old_loop in s:
+              s = s.replace(old_loop, new_loop, 1)
+          elif "elapsedNow = SystemClock.elapsedRealtime()" not in s:
+              raise SystemExit("HomeScreen one-second UI refresh loop not found")
+
+          old_call = "SharkCard(s) { buying = true }"
+          new_call = "SharkCard(s, elapsedNow) { buying = true }"
+          if old_call in s:
+              s = s.replace(old_call, new_call, 1)
+          elif new_call not in s:
+              raise SystemExit("SharkCard call site not found")
+
+          old_sig = "private fun SharkCard(s: AppState, onBuy: () -> Unit) {"
+          new_sig = """private fun SharkCard(s: AppState, elapsedNow: Long, onBuy: () -> Unit) {
+              // Extrapolate from the last authoritative ticker sample using Android's monotonic clock.
+              // This keeps the visible countdown moving smoothly between background service updates.
+              val liveDelta = if (s.lastScreenOn && s.lastPkg != null && !s.lastBlocked &&
+                  s.lastElapsed > 0L && elapsedNow >= s.lastElapsed) elapsedNow - s.lastElapsed else 0L
+              val liveSessionMs = s.sessionMs + liveDelta
+          """
+          if old_sig in s:
+              s = s.replace(old_sig, new_sig, 1)
+          elif "val liveSessionMs = s.sessionMs + liveDelta" not in s:
+              raise SystemExit("SharkCard declaration not found")
+
+          # Every visible shark calm/session countdown and progress display uses the live value.
+          s = s.replace("clock(Economy.SESSION_MS - s.sessionMs)", "clock((Economy.SESSION_MS - liveSessionMs).coerceAtLeast(0L))")
+          s = s.replace("clock((Economy.SESSION_MS - s.sessionMs).coerceAtLeast(0L))", "clock((Economy.SESSION_MS - liveSessionMs).coerceAtLeast(0L))")
+          s = s.replace("(s.sessionMs / Economy.SESSION_MS.toFloat())", "(liveSessionMs / Economy.SESSION_MS.toFloat())")
+          p.write_text(s)
+
+          check = p.read_text()
+          required = [
+              "import android.os.SystemClock",
+              "elapsedNow = SystemClock.elapsedRealtime()",
+              "SharkCard(s, elapsedNow)",
+              "val liveSessionMs = s.sessionMs + liveDelta",
+              "Economy.SESSION_MS - liveSessionMs",
+              "liveSessionMs / Economy.SESSION_MS.toFloat()",
+          ]
+          missing = [x for x in required if x not in check]
+          if missing:
+              raise SystemExit("Live countdown verification failed: " + repr(missing))
+          print("Verified: shark calm countdown is interpolated from SystemClock.elapsedRealtime() and refreshed once per second.")
+          PY
+          echo "Patched: $FILE"
+
       - name: Inspect continuous timer sources
         shell: bash
         run: |
