@@ -456,6 +456,129 @@ jobs:
           print("Added a horizontal date and live-refreshed battery percentage at the top of HomeScreen.")
           PY
 
+      - name: Add persistent non-touchable floating coin and session bar
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR=$(find . -type f -path "*/app/src/main/java/com/agon/app/system/Ticker.kt" -not -path "*/.git/*" -print -quit | sed 's#/app/src/main/java/com/agon/app/system/Ticker.kt##')
+          test -n "$DIR"
+          python3 - "$DIR/app/src/main/java" <<'PY'
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          candidates = [p for p in root.rglob("*.kt") if "class MeferesService" in p.read_text(errors="ignore")]
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one MeferesService source, found {len(candidates)}")
+          p = candidates[0]
+          s = p.read_text()
+          if "object FloatingCoinBar" in s:
+              raise SystemExit("Floating coin bar already exists; refusing duplicate insertion.")
+          old = """class MeferesService : Service() {
+              override fun onBind(intent: Intent?): IBinder? = null
+          """
+          new = """class MeferesService : Service() {
+              override fun onCreate() {
+                  super.onCreate()
+                  FloatingCoinBar.show(this)
+              }
+
+              override fun onDestroy() {
+                  FloatingCoinBar.hide()
+                  super.onDestroy()
+              }
+
+              override fun onBind(intent: Intent?): IBinder? = null
+          """
+          if s.count(old) != 1:
+              raise SystemExit("Could not safely locate MeferesService lifecycle.")
+          s = s.replace(old, new, 1)
+          s += r'''
+
+          /** Small always-on-top status pill. It never intercepts taps or keyboard input. */
+          private object FloatingCoinBar {
+              private val main = android.os.Handler(android.os.Looper.getMainLooper())
+              private var window: android.view.WindowManager? = null
+              private var label: android.widget.TextView? = null
+              private var attached = false
+
+              private val refresh = object : Runnable {
+                  override fun run() {
+                      val v = label ?: return
+                      val s = com.agon.app.data.Store.now
+                      val elapsed = if (s.lastScreenOn && s.lastPkg != null && !s.lastBlocked &&
+                          s.lastElapsed > 0L) (android.os.SystemClock.elapsedRealtime() - s.lastElapsed).coerceAtLeast(0L) else 0L
+                      val remaining = (com.agon.app.data.Economy.SESSION_MS - s.sessionMs - elapsed).coerceAtLeast(0L)
+                      val minutes = remaining / 60_000L
+                      val seconds = (remaining % 60_000L) / 1000L
+                      v.text = "◈  ${s.coins} كوينز\n⏳  %02d:%02d متبقي".format(minutes, seconds)
+                      main.postDelayed(this, 1000L)
+                  }
+              }
+
+              fun show(context: android.content.Context) {
+                  main.post {
+                      if (!android.provider.Settings.canDrawOverlays(context)) return@post
+                      if (label != null) { refresh.run(); return@post }
+                      val tv = android.widget.TextView(context).apply {
+                          text = "◈  ${com.agon.app.data.Store.now.coins} كوينز\n⏳  30:00 متبقي"
+                          textSize = 13f
+                          setTextColor(android.graphics.Color.WHITE)
+                          setPadding(18, 10, 18, 10)
+                          gravity = android.view.Gravity.CENTER
+                          background = android.graphics.drawable.GradientDrawable().apply {
+                              setColor(android.graphics.Color.rgb(13, 48, 51))
+                              cornerRadius = 28f
+                              setStroke(1, android.graphics.Color.rgb(54, 116, 112))
+                          }
+                      }
+                      val wm = context.getSystemService(android.view.WindowManager::class.java) ?: return@post
+                      val params = android.view.WindowManager.LayoutParams(
+                          android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                          android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                          android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                          android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                              android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                              android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                          android.graphics.PixelFormat.TRANSLUCENT
+                      ).apply {
+                          gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+                          y = 72
+                      }
+                      try {
+                          wm.addView(tv, params)
+                          window = wm
+                          label = tv
+                          attached = true
+                          refresh.run()
+                      } catch (e: RuntimeException) {
+                          android.util.Log.w("FloatingCoinBar", "Could not show floating status bar", e)
+                      }
+                  }
+              }
+
+              fun hide() {
+                  main.post {
+                      main.removeCallbacks(refresh)
+                      val v = label
+                      if (v != null && attached) {
+                          try { window?.removeView(v) } catch (_: RuntimeException) { }
+                      }
+                      label = null
+                      window = null
+                      attached = false
+                  }
+              }
+          }
+          '''
+          p.write_text(s)
+          check = p.read_text()
+          for token in ("object FloatingCoinBar", "FLAG_NOT_TOUCHABLE", "TYPE_APPLICATION_OVERLAY",
+                        "FloatingCoinBar.show(this)", "FloatingCoinBar.hide()", "Store.now.coins"):
+              if token not in check:
+                  raise SystemExit("Floating bar verification failed: " + token)
+          print(f"Added a non-touchable floating coin/session bar in {p}.")
+          PY
+
       - name: Add 15-minute break and 3-coin-per-minute extension rule
         shell: bash
         run: |
