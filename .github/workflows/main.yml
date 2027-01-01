@@ -272,11 +272,32 @@ jobs:
           if end is None or not all(start <= i <= end for i in meter_lines):
               raise SystemExit("Could not safely identify complete meter row")
           del lines[start:end+1]
+          # Remove the complete "Screen time today" dashboard row as requested.
+          screen_hits = [i for i, line in enumerate(lines) if 'Screen time today' in line or 'وقت الشاشة اليوم' in line]
+          if len(screen_hits) != 1:
+              raise SystemExit(f"Expected one Screen time today section, found {len(screen_hits)}")
+          hit = screen_hits[0]
+          row_start = next((i for i in range(hit, -1, -1) if 'Row(' in lines[i] and '{' in lines[i]), None)
+          if row_start is None:
+              raise SystemExit("Could not locate Screen time today row")
+          depth = 0
+          row_end = None
+          for i in range(row_start, len(lines)):
+              depth += lines[i].count('{') - lines[i].count('}')
+              if depth == 0:
+                  row_end = i
+                  break
+          if row_end is None or not (row_start <= hit <= row_end):
+              raise SystemExit("Could not safely identify Screen time today row")
+          del lines[row_start:row_end+1]
           result = ''.join(lines)
-          if 'SharkCard(s, elapsedNow)' in result or 'Meter(tr("Screen-off free time"' in result or 'Meter(tr("Break free time"' in result:
+          if ('SharkCard(s, elapsedNow)' in result or
+              'Meter(tr("Screen-off free time"' in result or
+              'Meter(tr("Break free time"' in result or
+              'Screen time today' in result or 'وقت الشاشة اليوم' in result):
               raise SystemExit("Removal verification failed")
           p.write_text(result)
-          print("Removed shark tank and both dashboard meters.")
+          print("Removed shark tank, both dashboard meters, and Screen time today.")
           PY
 
       - name: Detect Android project
