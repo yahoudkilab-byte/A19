@@ -317,18 +317,11 @@ jobs:
 
           economy, overlay, notifier, home = map(Path, sys.argv[1:4] + sys.argv[4:5])
           e = economy.read_text()
-          old_price = '''    fun timePrice(minutes: Int): Int = when {
-                  minutes <= 0 -> 0
-                  minutes < 10 -> minutes * 2
-                  minutes <= 20 -> minutes * 3
-                  else -> minutes * 5
-              }'''
-          new_price = '''    fun timePrice(minutes: Int): Int =
-                  if (minutes <= 0) 0 else minutes * 3'''
-          if old_price in e:
-              e = e.replace(old_price, new_price, 1)
-          elif new_price not in e:
+          start = e.find("    fun timePrice(minutes: Int): Int")
+          end = e.find("\\n\\n    fun buyTime", start)
+          if start < 0 or end < 0:
               raise SystemExit("Could not safely locate time pricing rule.")
+          e = e[:start] + "    fun timePrice(minutes: Int): Int =\\n        if (minutes <= 0) 0 else minutes * 3" + e[end:]
           economy.write_text(e)
 
           o = overlay.read_text()
