@@ -60,8 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DIR=$(find . -type f -path "*/app/src/main/java/com/agon/app/system/Ticker.kt" -print -quit | xargs -r dirname | xargs -r dirname | xargs -r dirname | xargs -r dirname | xargs -r dirname | xargs -r dirname)
-          FILE="$DIR/app/src/main/java/com/agon/app/system/Ticker.kt"
+          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/system/Ticker.kt" -print -quit)
           if [ ! -f "$FILE" ]; then
             echo "Ticker.kt not found"
             exit 1
