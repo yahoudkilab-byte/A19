@@ -75,9 +75,9 @@ jobs:
           source = source.replace(old_status, new_status, 1)
 
           old_progress = '''        val p by animateFloatAsState(
-                    if (s.breakRemainingMs > 0) 1 - s.breakRemainingMs / Economy.BREAK_MS.toFloat() else (s.sessionMs / Economy.SESSION_MS.toFloat()).coerceAtMost(1f), label = "session",
-                )
-                LinearProgressIndicator({ p }, Modifier.fillMaxWidth(), color = accent, drawStopIndicator = {})'''
+            if (s.breakRemainingMs > 0) 1 - s.breakRemainingMs / Economy.BREAK_MS.toFloat() else (s.sessionMs / Economy.SESSION_MS.toFloat()).coerceAtMost(1f), label = "session",
+        )
+        LinearProgressIndicator({ p }, Modifier.fillMaxWidth(), color = accent, drawStopIndicator = {})'''
           if source.count(old_progress) != 1:
               raise SystemExit("Expected Shark session progress indicator exactly once; refusing unsafe edit.")
           source = source.replace(old_progress, "", 1)
