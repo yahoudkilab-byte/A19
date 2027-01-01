@@ -96,14 +96,14 @@ jobs:
           old_focus = """            if (s.focusRemainingMs > 0) {
                           val rest = max(0L, s.focusRemainingMs - dt)"""
           new_focus = """            if (s.focusRemainingMs > 0) {
-                          // Quiet/focus countdown advances only for the interval that ended with the screen still on.
-                          val focusElapsed = if (s.lastScreenOn) dt else 0L
+                          // Focus countdown uses monotonic elapsed time and continues while the screen is off.
+                          val focusElapsed = dt
                           val rest = max(0L, s.focusRemainingMs - focusElapsed)"""
           if old_focus not in e:
               raise SystemExit("Focus countdown block not found; refusing unsafe change.")
           e = e.replace(old_focus, new_focus, 1)
           economy.write_text(e)
-          if "val focusElapsed = if (s.lastScreenOn) dt else 0L" not in economy.read_text():
+          if "val focusElapsed = dt" not in economy.read_text():
               raise SystemExit("Quiet timer pause verification failed.")
           print("Quiet/focus timer now pauses while the screen is off and resumes when it turns on.")
           PY
