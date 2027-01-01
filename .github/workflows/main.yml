@@ -103,15 +103,16 @@ jobs:
           import sys
           p = Path(sys.argv[1])
           s = p.read_text()
+          nl = chr(10)
 
           if "import android.os.SystemClock" not in s:
-              anchor = "package com.agon.app.ui.screens\\n"
+              anchor = "package com.agon.app.ui.screens" + nl
               if anchor not in s:
                   raise SystemExit("HomeScreen package declaration not found")
-              s = s.replace(anchor, anchor + "\\nimport android.os.SystemClock", 1)
+              s = s.replace(anchor, anchor + nl + "import android.os.SystemClock", 1)
 
           old_state = "    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }"
-          new_state = old_state + "\\n    var elapsedNow by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }"
+          new_state = old_state + nl + "    var elapsedNow by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }"
           if old_state in s:
               s = s.replace(old_state, new_state, 1)
           elif "var elapsedNow by remember" not in s:
@@ -144,7 +145,6 @@ jobs:
           elif "val liveSessionMs = s.sessionMs + liveDelta" not in s:
               raise SystemExit("SharkCard declaration not found")
 
-          # Every visible shark calm/session countdown and progress display uses the live value.
           s = s.replace("clock(Economy.SESSION_MS - s.sessionMs)", "clock((Economy.SESSION_MS - liveSessionMs).coerceAtLeast(0L))")
           s = s.replace("clock((Economy.SESSION_MS - s.sessionMs).coerceAtLeast(0L))", "clock((Economy.SESSION_MS - liveSessionMs).coerceAtLeast(0L))")
           s = s.replace("(s.sessionMs / Economy.SESSION_MS.toFloat())", "(liveSessionMs / Economy.SESSION_MS.toFloat())")
