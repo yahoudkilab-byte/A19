@@ -307,7 +307,7 @@ jobs:
           DIR=$(find . -type f -path "*/app/src/main/java/com/agon/app/data/Economy.kt" -not -path "*/.git/*" -print -quit | sed 's#/app/src/main/java/com/agon/app/data/Economy.kt##')
           test -n "$DIR"
           ECONOMY="$DIR/app/src/main/java/com/agon/app/data/Economy.kt"
-          OVERLAY="$DIR/app/src/main/java/com/agon/app/system/Overlay.kt"
+          OVERLAY="$DIR/app/src/main/java/com/agon/app/ui/screens/BlockScreen.kt"
           NOTIFIER="$DIR/app/src/main/java/com/agon/app/system/Notifier.kt"
           HOME="$DIR/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt"
           test -f "$ECONOMY" && test -f "$OVERLAY" && test -f "$NOTIFIER"
