@@ -186,6 +186,33 @@ jobs:
             fi
           done
 
+      - name: Repair missing Alexandria font references
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="${{ steps.project.outputs.dir }}"
+          SPIN="$DIR/app/src/main/java/com/agon/app/ui/screens/SpinScreen.kt"
+          THEME="$DIR/app/src/main/java/com/agon/app/ui/theme/Theme.kt"
+          test -f "$SPIN" && test -f "$THEME"
+          python3 - "$SPIN" "$THEME" <<'PY'
+          from pathlib import Path
+          import sys
+          spin, theme = map(Path, sys.argv[1:])
+          s = spin.read_text()
+          old = "val font = ResourcesCompat.getFont(LocalContext.current, R.font.alexandria)"
+          new = "val font: android.graphics.Typeface? = null // Use the platform default; bundled Alexandria font is absent."
+          if old not in s:
+              raise SystemExit("Expected SpinScreen font reference was not found; refusing an unsafe edit.")
+          spin.write_text(s.replace(old, new, 1))
+          t = theme.read_text()
+          start = t.find("@OptIn(ExperimentalTextApi::class)\\nprivate fun face(")
+          end = t.find("\\n\\nprivate fun style(", start)
+          if start < 0 or end < 0:
+              raise SystemExit("Expected Theme.kt font-family block was not found; refusing an unsafe edit.")
+          t = t[:start] + "private val Alexandria = FontFamily.SansSerif" + t[end:]
+          theme.write_text(t)
+          PY
+
       - name: Build Android APK
         shell: bash
         run: |
