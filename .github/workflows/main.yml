@@ -107,7 +107,7 @@ jobs:
           echo "===== TIMER REFERENCES ====="
           grep -RniE "quiet|calm|Ticker\(|TickInput|elapsedRealtime|lastWall|lastScreenOn|AlarmManager|setExact" "$DIR/app/src/main/java" || true
 
-      - name: Replace quiet timer accounting
+      - name: Use Android system clock without screen-off polling
         shell: bash
         run: |
           set -euo pipefail
@@ -122,11 +122,19 @@ jobs:
           ticker, economy = map(Path, sys.argv[1:])
           t = ticker.read_text()
           old_tick = "handler.postDelayed(this, if (power.isInteractive) 1000 else 30_000)"
+          always_tick = "handler.postDelayed(this, 1000)"
+          event_driven = """if (power.isInteractive) {
+                          handler.postDelayed(this, 1000)
+                      }"""
           if old_tick in t:
-              t = t.replace(old_tick, "handler.postDelayed(this, 1000)", 1)
-          elif "handler.postDelayed(this, 1000)" not in t:
+              t = t.replace(old_tick, event_driven, 1)
+          elif always_tick in t:
+              t = t.replace(always_tick, event_driven, 1)
+          elif event_driven not in t:
               raise SystemExit("Ticker schedule pattern not found; refusing unsafe change.")
           ticker.write_text(t)
+          if event_driven not in ticker.read_text():
+              raise SystemExit("System-clock event-driven scheduling verification failed.")
 
           e = economy.read_text()
           old_focus = """            if (s.focusRemainingMs > 0) {
