@@ -99,12 +99,18 @@ jobs:
                   raise SystemExit("Economy.kt not found; refusing to skip timer accounting fix.")
               economy = candidates[0]
           e = economy.read_text()
-          old_gap = "const val MAX_GAP_MS = 15_000L"
-          new_gap = "const val MAX_GAP_MS = 60_000L"
-          if old_gap not in e:
-              raise SystemExit("Expected 15-second active-use gap cap not found; refusing unsafe patch.")
-          economy.write_text(e.replace(old_gap, new_gap, 1))
-          print("Active-use timer now recovers delayed ticks up to 60 seconds.")
+          old_usage = "val used = if (sameBoot) min(dt, MAX_GAP_MS) else 0L"
+          new_usage = "val used = if (sameBoot) dt else 0L"
+          if old_usage not in e:
+              raise SystemExit("Expected capped active-use calculation not found; refusing unsafe patch.")
+          e = e.replace(old_usage, new_usage, 1)
+          e = e.replace(
+              "// A long gap with the screen on means we were not observing, so only a sliver is charged.",
+              "// Use the full monotonic elapsed interval; ticker cadence is not the source of elapsed time.",
+              1
+          )
+          economy.write_text(e)
+          print("Active-use time now uses the full monotonic elapsed interval instead of dropping time after the gap cap.")
           PY
 
       - name: Detect Android project
