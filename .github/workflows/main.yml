@@ -76,7 +76,7 @@ jobs:
           overlay = """            if (s.breakRemainingMs <= 0 && s.paidMs <= 0 && s.decision == Decision.NONE) {
                           Text(
                               tr("Calm for ${clock((Economy.SESSION_MS - s.sessionMs).coerceAtLeast(0L))}", "هدوء القرش: ${clock((Economy.SESSION_MS - s.sessionMs).coerceAtLeast(0L))}"),
-                              Modifier.align(Alignment.BottomCenter)
+                              Modifier.align(Alignment.CenterHorizontally)
                                   .padding(bottom = 12.dp)
                                   .clip(RoundedCornerShape(50))
                                   .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .88f))
