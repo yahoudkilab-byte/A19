@@ -74,13 +74,11 @@ jobs:
               raise SystemExit("Expected Shark calm countdown text exactly once; refusing unsafe edit.")
           source = source.replace(old_status, new_status, 1)
 
-          old_progress = '''        val p by animateFloatAsState(
-            if (s.breakRemainingMs > 0) 1 - s.breakRemainingMs / Economy.BREAK_MS.toFloat() else (s.sessionMs / Economy.SESSION_MS.toFloat()).coerceAtMost(1f), label = "session",
-        )
-        LinearProgressIndicator({ p }, Modifier.fillMaxWidth(), color = accent, drawStopIndicator = {})'''
-          if source.count(old_progress) != 1:
+          import re
+          progress_pattern = r'(?ms)^\s*val p by animateFloatAsState\(\s*if \(s\.breakRemainingMs > 0\).*?label = "session",\s*\)\s*LinearProgressIndicator\(\{ p \}, Modifier\.fillMaxWidth\(\), color = accent, drawStopIndicator = \{\}\)\s*'
+          source, removed = re.subn(progress_pattern, "", source, count=1)
+          if removed != 1:
               raise SystemExit("Expected Shark session progress indicator exactly once; refusing unsafe edit.")
-          source = source.replace(old_progress, "", 1)
           if "هادئ لمدة" in source or 'label = "session"' in source:
               raise SystemExit("Shark countdown/progress removal verification failed.")
           path.write_text(source)
