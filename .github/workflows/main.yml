@@ -56,6 +56,21 @@ jobs:
             fi
           done < <(find . -type f -iname "*.zip" -not -path "./.git/*" -print0)
 
+      - name: Inspect continuous timer sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR=$(find . -type f -path "*/app/src/main/java/com/agon/app/system/Ticker.kt" -print -quit | sed 's#/app/src/main/java/com/agon/app/system/Ticker.kt##')
+          test -n "$DIR"
+          for FILE in "$DIR/app/src/main/java/com/agon/app/system/Ticker.kt" "$DIR/app/src/main/java/com/agon/app/system/Components.kt" "$DIR/app/src/main/java/com/agon/app/data/Store.kt" "$DIR/app/src/main/java/com/agon/app/data/Reducer.kt" "$DIR/app/src/main/java/com/agon/app/data/Models.kt" "$DIR/app/src/main/java/com/agon/app/data/State.kt"; do
+            if [ -f "$FILE" ]; then
+              echo "===== SOURCE: $FILE ====="
+              cat "$FILE"
+            fi
+          done
+          echo "===== TIMER REFERENCES ====="
+          grep -RniE "quiet|calm|Ticker\(|TickInput|elapsedRealtime|lastWall|lastScreenOn|AlarmManager|setExact" "$DIR/app/src/main/java" || true
+
       - name: Fix slow quiet timer refresh
         shell: bash
         run: |
