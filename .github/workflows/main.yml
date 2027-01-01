@@ -56,6 +56,38 @@ jobs:
             fi
           done < <(find . -type f -iname "*.zip" -not -path "./.git/*" -print0)
 
+      - name: Remove quiet countdown from Shark card
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt" -not -path "*/.git/*" -print -quit)
+          test -n "$FILE"
+          python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+
+          path = Path(sys.argv[1])
+          source = path.read_text()
+          old_status = '        else -> tr("Calm for ${clock(Economy.SESSION_MS - s.sessionMs)} more of app use", "هادئ لمدة ${clock(Economy.SESSION_MS - s.sessionMs)} من الاستخدام")'
+          new_status = '        else -> tr("The shark is calm", "القرش هادئ")'
+          if source.count(old_status) != 1:
+              raise SystemExit("Expected Shark calm countdown text exactly once; refusing unsafe edit.")
+          source = source.replace(old_status, new_status, 1)
+
+          old_progress = '''        val p by animateFloatAsState(
+                    if (s.breakRemainingMs > 0) 1 - s.breakRemainingMs / Economy.BREAK_MS.toFloat() else (s.sessionMs / Economy.SESSION_MS.toFloat()).coerceAtMost(1f), label = "session",
+                )
+                LinearProgressIndicator({ p }, Modifier.fillMaxWidth(), color = accent, drawStopIndicator = {})'''
+          if source.count(old_progress) != 1:
+              raise SystemExit("Expected Shark session progress indicator exactly once; refusing unsafe edit.")
+          source = source.replace(old_progress, "", 1)
+          if "هادئ لمدة" in source or 'label = "session"' in source:
+              raise SystemExit("Shark countdown/progress removal verification failed.")
+          path.write_text(source)
+          print("Removed only the Shark calm countdown and its session progress bar.")
+          PY
+          echo "Patched: $FILE"
+
       - name: Inspect continuous timer sources
         shell: bash
         run: |
