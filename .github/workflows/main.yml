@@ -91,6 +91,20 @@ jobs:
               raise SystemExit("Expected 30-second quiet timer refresh was not found; refusing unsafe patch.")
           p.write_text(s.replace(old, new, 1))
           print("Quiet timer refresh changed from 30 seconds to 1 second.")
+
+          economy = p.parents[3] / "data" / "Economy.kt"
+          if not economy.is_file():
+              candidates = list(p.parents[3].rglob("Economy.kt"))
+              if not candidates:
+                  raise SystemExit("Economy.kt not found; refusing to skip timer accounting fix.")
+              economy = candidates[0]
+          e = economy.read_text()
+          old_gap = "const val MAX_GAP_MS = 15_000L"
+          new_gap = "const val MAX_GAP_MS = 60_000L"
+          if old_gap not in e:
+              raise SystemExit("Expected 15-second active-use gap cap not found; refusing unsafe patch.")
+          economy.write_text(e.replace(old_gap, new_gap, 1))
+          print("Active-use timer now recovers delayed ticks up to 60 seconds.")
           PY
 
       - name: Detect Android project
