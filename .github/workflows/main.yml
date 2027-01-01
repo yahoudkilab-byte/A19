@@ -138,10 +138,22 @@ jobs:
           if old_focus not in e:
               raise SystemExit("Focus countdown block not found; refusing unsafe change.")
           e = e.replace(old_focus, new_focus, 1)
+
+          # Do not discard elapsed foreground time when Android delays a ticker callback.
+          old_usage = "val used = if (sameBoot) min(dt, MAX_GAP_MS) else 0L"
+          new_usage = "val used = if (sameBoot && i.gapTrusted) dt else 0L"
+          if old_usage in e:
+              e = e.replace(old_usage, new_usage, 1)
+          elif new_usage not in e:
+              raise SystemExit("Foreground usage timing block not found; refusing unsafe change.")
+
           economy.write_text(e)
-          if "val focusElapsed = dt" not in economy.read_text():
+          verified = economy.read_text()
+          if "val focusElapsed = dt" not in verified:
               raise SystemExit("Quiet timer pause verification failed.")
-          print("Quiet/focus timer now pauses while the screen is off and resumes when it turns on.")
+          if new_usage not in verified:
+              raise SystemExit("Foreground elapsed-time verification failed.")
+          print("Foreground session time now uses the full trusted monotonic elapsed time; delayed ticker callbacks no longer lose minutes.")
           PY
 
       - name: Detect Android project
