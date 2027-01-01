@@ -238,6 +238,36 @@ jobs:
           print("Foreground session time now uses the full trusted monotonic elapsed time; delayed ticker callbacks no longer lose minutes.")
           PY
 
+      - name: Remove shark tank and the two dashboard meters
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt" -not -path "*/.git/*" -print -quit)
+          test -n "$FILE"
+          python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          shark_call = "        SharkCard(s, elapsedNow) { buying = true }"
+          meters = """        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                      Meter(tr("Screen-off free time", "وقت مجاني لإطفاء الشاشة"), clock(s.freeScreenMs), s.freeScreenMs / Economy.FREE_SCREEN_MAX_MS.toFloat(), tr("Up to 30 min", "حتى 30 دقيقة"), Modifier.weight(1f))
+                      Meter(tr("Break free time", "وقت مجاني للاستراحات"), clock(s.freeBreakMs), s.breakFreeToday / 60f, tr("Earned ${s.breakFreeToday} of 60 today", "${s.breakFreeToday} من 60 اليوم"), Modifier.weight(1f))
+                  }"""
+          if s.count(shark_call) != 1:
+              raise SystemExit("Expected exactly one SharkCard home-screen call; refusing unsafe removal.")
+          if s.count('Meter(tr("Screen-off free time"') != 1 or s.count('Meter(tr("Break free time"') != 1:
+              raise SystemExit("Expected both dashboard meters; refusing partial removal.")
+          s = s.replace(shark_call + "\n\n", "", 1)
+          start = s.index('        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {', s.index('Meter(tr("Screen-off free time"'))
+          end = s.index("\n\n", start)
+          s = s[:start] + s[end+2:]
+          if "SharkCard(s, elapsedNow)" in s or 'Meter(tr("Screen-off free time"' in s or 'Meter(tr("Break free time"' in s:
+              raise SystemExit("Removal verification failed.")
+          p.write_text(s)
+          print("Removed shark tank and both free-time meters from the home screen.")
+          PY
+
       - name: Detect Android project
         id: project
         shell: bash
