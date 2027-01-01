@@ -338,7 +338,7 @@ jobs:
                             'BreakButton()\n                        Panel(Modifier.fillMaxWidth()) { BuyTimePicker {} }', 1)
           # Remove any legacy continue-feeding button from the timeout screen.
           o = "\n".join(line for line in o.splitlines()
-                          if "Continue consuming coins" not in line) + "\\n"
+                          if "Continue consuming coins" not in line) + "\n"
           o = o.replace("$6 per minute", "$3 per minute").replace("$6 في الدقيقة", "$3 في الدقيقة")
           overlay.write_text(o)
 
