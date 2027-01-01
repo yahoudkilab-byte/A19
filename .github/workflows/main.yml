@@ -172,6 +172,36 @@ jobs:
           cd "${{ steps.project.outputs.dir }}"
           ./gradlew --version
 
+      - name: Locate quiet timer implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="${{ steps.project.outputs.dir }}"
+          python3 - "$DIR" <<'PY'
+          from pathlib import Path
+          import re, sys
+          root = Path(sys.argv[1])
+          terms = ("هادئ", "quiet", "calm", "timer", "elapsedRealtime", "currentTimeMillis")
+          hits = 0
+          for p in root.rglob("*.kt"):
+              try: lines = p.read_text(errors="ignore").splitlines()
+              except Exception: continue
+              indexes = [i for i, line in enumerate(lines) if any(t.lower() in line.lower() for t in terms)]
+              if not indexes: continue
+              print(f"===== {p} =====")
+              shown = set()
+              for i in indexes:
+                  for j in range(max(0, i-5), min(len(lines), i+9)):
+                      if j not in shown:
+                          print(f"{j+1}: {lines[j]}")
+                          shown.add(j)
+                  print("---")
+              hits += len(indexes)
+          print(f"Quiet/timer source matches: {hits}")
+          if not hits:
+              print("No direct label or timer keyword found; inspect app source tree.")
+          PY
+
       - name: Inspect Kotlin font compile errors
         shell: bash
         run: |
