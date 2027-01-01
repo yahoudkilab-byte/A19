@@ -394,6 +394,68 @@ jobs:
           print("Fixed home header date text to stay on one horizontal line.")
           PY
 
+      - name: Show today's date and battery percentage at the top
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt" -not -path "*/.git/*" -print -quit)
+          test -n "$FILE"
+          python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          old_date = '''                Text(
+                    SimpleDateFormat("EEEE, d MMMM", Lang.locale).format(Date(now)),
+                    Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )'''
+          if s.count(old_date) != 1:
+              raise SystemExit("Could not find the existing date text exactly once.")
+          s = s.replace(old_date, "", 1)
+          anchor = "    var elapsedNow by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }"
+          if s.count(anchor) != 1:
+              raise SystemExit("Could not find HomeScreen state anchor.")
+          state = anchor + '''
+              val batteryPct = remember(now / 60_000L) {
+                  val battery = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                  val level = battery?.getIntExtra("level", -1) ?: -1
+                  val scale = battery?.getIntExtra("scale", -1) ?: -1
+                  if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
+              }'''
+          s = s.replace(anchor, state, 1)
+          header = '        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {'
+          if s.count(header) < 1:
+              raise SystemExit("Could not find HomeScreen header row.")
+          top = '''        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                      Text(
+                          SimpleDateFormat("EEEE, d MMMM yyyy", Lang.locale).format(Date(now)),
+                          Modifier.weight(1f),
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          maxLines = 1,
+                          softWrap = false,
+                          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                      )
+                      Text(
+                          if (batteryPct >= 0) "🔋 $batteryPct%" else "🔋 --%",
+                          style = MaterialTheme.typography.labelLarge,
+                          color = MaterialTheme.colorScheme.onSurface,
+                      )
+                  }
+          
+          '''
+          s = s.replace(header, top + header, 1)
+          p.write_text(s)
+          check = p.read_text()
+          for token in ['"EEEE, d MMMM yyyy"', 'batteryPct', '"🔋 $batteryPct%"']:
+              if token not in check:
+                  raise SystemExit("Top date/battery verification failed: " + token)
+          print("Added a horizontal date and live-refreshed battery percentage at the top of HomeScreen.")
+          PY
+
       - name: Add 15-minute break and 3-coin-per-minute extension rule
         shell: bash
         run: |
