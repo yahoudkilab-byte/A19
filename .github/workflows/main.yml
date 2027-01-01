@@ -359,6 +359,41 @@ jobs:
           PY
           echo "Patched: $FILE"
 
+      - name: Fix vertical date text in home header
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt" -not -path "*/.git/*" -print -quit)
+          test -n "$FILE"
+          python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          old_col = "            Column(Modifier.weight(1f)) {"
+          new_col = "            Column(Modifier.weight(1f).fillMaxWidth()) {"
+          if s.count(old_col) < 1:
+              raise SystemExit("Home header date column not found.")
+          s = s.replace(old_col, new_col, 1)
+          old_date = '                Text(SimpleDateFormat("EEEE, d MMMM", Lang.locale).format(Date(now)), color = MaterialTheme.colorScheme.onSurfaceVariant)'
+          new_date = '''                Text(
+                    SimpleDateFormat("EEEE, d MMMM", Lang.locale).format(Date(now)),
+                    Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )'''
+          if s.count(old_date) != 1:
+              raise SystemExit("Home header date text not found exactly once.")
+          s = s.replace(old_date, new_date, 1)
+          p.write_text(s)
+          check = p.read_text()
+          if "softWrap = false" not in check or "TextOverflow.Ellipsis" not in check:
+              raise SystemExit("Date text single-line verification failed.")
+          print("Fixed home header date text to stay on one horizontal line.")
+          PY
+
       - name: Add 15-minute break and 3-coin-per-minute extension rule
         shell: bash
         run: |
