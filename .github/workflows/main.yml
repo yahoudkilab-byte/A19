@@ -56,7 +56,7 @@ jobs:
             fi
           done < <(find . -type f -iname "*.zip" -not -path "./.git/*" -print0)
 
-      - name: Remove quiet countdown from Shark card
+      - name: Add calm countdown inside Shark tank
         shell: bash
         run: |
           set -euo pipefail
@@ -68,21 +68,27 @@ jobs:
 
           path = Path(sys.argv[1])
           source = path.read_text()
-          old_status = '        else -> tr("Calm for ${clock(Economy.SESSION_MS - s.sessionMs)} more of app use", "هادئ لمدة ${clock(Economy.SESSION_MS - s.sessionMs)} من الاستخدام")'
-          new_status = '        else -> tr("The shark is calm", "القرش هادئ")'
-          if source.count(old_status) != 1:
-              raise SystemExit("Expected Shark calm countdown text exactly once; refusing unsafe edit.")
-          source = source.replace(old_status, new_status, 1)
-
-          import re
-          progress_pattern = r'(?ms)^\s*val p by animateFloatAsState\(\s*if \(s\.breakRemainingMs > 0\).*?label = "session",\s*\)\s*LinearProgressIndicator\(\{ p \}, Modifier\.fillMaxWidth\(\), color = accent, drawStopIndicator = \{\}\)\s*'
-          source, removed = re.subn(progress_pattern, "", source, count=1)
-          if removed != 1:
-              raise SystemExit("Expected Shark session progress indicator exactly once; refusing unsafe edit.")
-          if "هادئ لمدة" in source or 'label = "session"' in source:
-              raise SystemExit("Shark countdown/progress removal verification failed.")
+          marker = '        Row(Modifier.padding(top = 14.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {'
+          if "هدوء القرش:" in source:
+              raise SystemExit("Calm countdown already exists; refusing duplicate insertion.")
+          if source.count(marker) != 1:
+              raise SystemExit("Could not identify the Shark card controls safely.")
+          overlay = """            if (s.breakRemainingMs <= 0 && s.paidMs <= 0 && s.decision == Decision.NONE) {
+                          Text(
+                              tr("Calm for ${clock((Economy.SESSION_MS - s.sessionMs).coerceAtLeast(0L))}", "هدوء القرش: ${clock((Economy.SESSION_MS - s.sessionMs).coerceAtLeast(0L))}"),
+                              Modifier.align(Alignment.BottomCenter)
+                                  .padding(bottom = 12.dp)
+                                  .clip(RoundedCornerShape(50))
+                                  .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .88f))
+                                  .padding(horizontal = 14.dp, vertical = 7.dp),
+                              style = MaterialTheme.typography.titleSmall,
+                              color = MaterialTheme.colorScheme.onSurface,
+                          )
+                      }
+          """
+          source = source.replace(marker, overlay + marker, 1)
           path.write_text(source)
-          print("Removed only the Shark calm countdown and its session progress bar.")
+          print("Added a live calm-time countdown overlay inside the Shark tank.")
           PY
           echo "Patched: $FILE"
 
