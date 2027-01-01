@@ -300,6 +300,65 @@ jobs:
           print("Removed shark tank, both dashboard meters, and Screen time today.")
           PY
 
+      - name: Add live current-session usage card to home screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/ui/screens/HomeScreen.kt" -not -path "*/.git/*" -print -quit)
+          test -n "$FILE"
+          python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          anchor = '    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); elapsedNow = SystemClock.elapsedRealtime(); delay(1000 - now % 1000) } }'
+          if 'وقت الاستخدام في الجلسة الحالية' in s:
+              raise SystemExit("Current-session usage card already exists; refusing duplicate insertion.")
+          if s.count(anchor) != 1:
+              raise SystemExit("Could not locate the HomeScreen one-second refresh loop.")
+          live = """    val liveDelta = if (s.lastScreenOn && s.lastPkg != null && !s.lastBlocked &&
+              s.lastElapsed > 0L && elapsedNow >= s.lastElapsed) elapsedNow - s.lastElapsed else 0L
+          val liveSessionMs = s.sessionMs + liveDelta
+          val sessionProgress = (liveSessionMs / Economy.SESSION_MS.toFloat()).coerceIn(0f, 1f)
+          """
+          s = s.replace(anchor, anchor + "\\n" + live, 1)
+          header = '        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {'
+          if s.count(header) < 1:
+              raise SystemExit("Could not locate the HomeScreen header row.")
+          card = """        Panel {
+                      Text(tr("Current session usage", "وقت الاستخدام في الجلسة الحالية"),
+                          style = MaterialTheme.typography.labelLarge,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant)
+                      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                          Text(clock(liveSessionMs), style = MaterialTheme.typography.headlineMedium)
+                          Spacer(Modifier.weight(1f))
+                          Text("/ " + clock(Economy.SESSION_MS),
+                              style = MaterialTheme.typography.bodyMedium,
+                              color = MaterialTheme.colorScheme.onSurfaceVariant)
+                      }
+                      LinearProgressIndicator({ sessionProgress }, Modifier.fillMaxWidth())
+                  }
+
+          """
+          # Insert after the top clock/date/settings header, before any setup notices.
+          header_end = s.find('        }\\n', s.find(header))
+          if header_end < 0:
+              raise SystemExit("Could not safely locate the end of the HomeScreen header.")
+          header_end += len('        }\\n')
+          s = s[:header_end] + "\\n" + card + s[header_end:]
+          p.write_text(s)
+          check = p.read_text()
+          required = ["val liveSessionMs = s.sessionMs + liveDelta",
+                      'وقت الاستخدام في الجلسة الحالية',
+                      'clock(liveSessionMs)',
+                      'LinearProgressIndicator({ sessionProgress }']
+          missing = [x for x in required if x not in check]
+          if missing:
+              raise SystemExit("Session usage card verification failed: " + repr(missing))
+          print("Added live session usage time and progress bar to the home screen.")
+          PY
+          echo "Patched: $FILE"
+
       - name: Add 15-minute break and 3-coin-per-minute extension rule
         shell: bash
         run: |
