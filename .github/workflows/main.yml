@@ -321,7 +321,7 @@ jobs:
           val liveSessionMs = s.sessionMs + liveDelta
           val sessionProgress = (liveSessionMs / Economy.SESSION_MS.toFloat()).coerceIn(0f, 1f)
           """
-          s = s.replace(anchor, anchor + "\\n" + live, 1)
+          s = s.replace(anchor, anchor + "\n" + live, 1)
           header = '        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {'
           if s.count(header) < 1:
               raise SystemExit("Could not locate the HomeScreen header row.")
@@ -341,11 +341,11 @@ jobs:
 
           """
           # Insert after the top clock/date/settings header, before any setup notices.
-          header_end = s.find('        }\\n', s.find(header))
+          header_end = s.find('        }\n', s.find(header))
           if header_end < 0:
               raise SystemExit("Could not safely locate the end of the HomeScreen header.")
-          header_end += len('        }\\n')
-          s = s[:header_end] + "\\n" + card + s[header_end:]
+          header_end += len('        }\n')
+          s = s[:header_end] + "\n" + card + s[header_end:]
           p.write_text(s)
           check = p.read_text()
           required = ["val liveSessionMs = s.sessionMs + liveDelta",
