@@ -100,7 +100,7 @@ jobs:
               economy = candidates[0]
           e = economy.read_text()
           old_usage = "val used = if (sameBoot) min(dt, MAX_GAP_MS) else 0L"
-          new_usage = "val used = if (sameBoot) dt else 0L"
+          new_usage = "val used = if (sameBoot && i.gapTrusted) dt else 0L"
           if old_usage not in e:
               raise SystemExit("Expected capped active-use calculation not found; refusing unsafe patch.")
           e = e.replace(old_usage, new_usage, 1)
@@ -110,7 +110,11 @@ jobs:
               1
           )
           economy.write_text(e)
-          print("Active-use time now uses the full monotonic elapsed interval instead of dropping time after the gap cap.")
+          print("Active-use time now uses the full monotonic elapsed interval only for trusted gaps.")
+          check = economy.read_text()
+          if new_usage not in check:
+              raise SystemExit("Timer accounting verification failed.")
+          print("Verified: no 15-second cap remains in active-use accounting.")
           PY
 
       - name: Detect Android project
