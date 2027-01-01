@@ -71,50 +71,41 @@ jobs:
           echo "===== TIMER REFERENCES ====="
           grep -RniE "quiet|calm|Ticker\(|TickInput|elapsedRealtime|lastWall|lastScreenOn|AlarmManager|setExact" "$DIR/app/src/main/java" || true
 
-      - name: Fix slow quiet timer refresh
+      - name: Replace quiet timer accounting
         shell: bash
         run: |
           set -euo pipefail
-          FILE=$(find . -type f -path "*/app/src/main/java/com/agon/app/system/Ticker.kt" -print -quit)
-          if [ ! -f "$FILE" ]; then
-            echo "Ticker.kt not found"
-            exit 1
-          fi
-          python3 - "$FILE" <<'PY'
+          DIR=$(find . -type f -path "*/app/src/main/java/com/agon/app/system/Ticker.kt" -print -quit | sed 's#/app/src/main/java/com/agon/app/system/Ticker.kt##')
+          test -n "$DIR"
+          TICKER="$DIR/app/src/main/java/com/agon/app/system/Ticker.kt"
+          ECONOMY="$DIR/app/src/main/java/com/agon/app/data/Economy.kt"
+          test -f "$TICKER" && test -f "$ECONOMY"
+          python3 - "$TICKER" "$ECONOMY" <<'PY'
           from pathlib import Path
           import sys
-          p = Path(sys.argv[1])
-          s = p.read_text()
-          old = "handler.postDelayed(this, if (power.isInteractive) 1000 else 30_000)"
-          new = "handler.postDelayed(this, 1000)"
-          if old not in s:
-              raise SystemExit("Expected 30-second quiet timer refresh was not found; refusing unsafe patch.")
-          p.write_text(s.replace(old, new, 1))
-          print("Quiet timer refresh changed from 30 seconds to 1 second.")
+          ticker, economy = map(Path, sys.argv[1:])
+          t = ticker.read_text()
+          old_tick = "handler.postDelayed(this, if (power.isInteractive) 1000 else 30_000)"
+          if old_tick in t:
+              t = t.replace(old_tick, "handler.postDelayed(this, 1000)", 1)
+          elif "handler.postDelayed(this, 1000)" not in t:
+              raise SystemExit("Ticker schedule pattern not found; refusing unsafe change.")
+          ticker.write_text(t)
 
-          economy = p.parents[3] / "data" / "Economy.kt"
-          if not economy.is_file():
-              candidates = list(p.parents[3].rglob("Economy.kt"))
-              if not candidates:
-                  raise SystemExit("Economy.kt not found; refusing to skip timer accounting fix.")
-              economy = candidates[0]
           e = economy.read_text()
-          old_usage = "val used = if (sameBoot) min(dt, MAX_GAP_MS) else 0L"
-          new_usage = "val used = if (sameBoot && i.gapTrusted) dt else 0L"
-          if old_usage not in e:
-              raise SystemExit("Expected capped active-use calculation not found; refusing unsafe patch.")
-          e = e.replace(old_usage, new_usage, 1)
-          e = e.replace(
-              "// A long gap with the screen on means we were not observing, so only a sliver is charged.",
-              "// Use the full monotonic elapsed interval; ticker cadence is not the source of elapsed time.",
-              1
-          )
+          old_focus = """            if (s.focusRemainingMs > 0) {
+                          val rest = max(0L, s.focusRemainingMs - dt)"""
+          new_focus = """            if (s.focusRemainingMs > 0) {
+                          // Quiet/focus countdown advances only for the interval that ended with the screen still on.
+                          val focusElapsed = if (s.lastScreenOn) dt else 0L
+                          val rest = max(0L, s.focusRemainingMs - focusElapsed)"""
+          if old_focus not in e:
+              raise SystemExit("Focus countdown block not found; refusing unsafe change.")
+          e = e.replace(old_focus, new_focus, 1)
           economy.write_text(e)
-          print("Active-use time now uses the full monotonic elapsed interval only for trusted gaps.")
-          check = economy.read_text()
-          if new_usage not in check:
-              raise SystemExit("Timer accounting verification failed.")
-          print("Verified: no 15-second cap remains in active-use accounting.")
+          if "val focusElapsed = if (s.lastScreenOn) dt else 0L" not in economy.read_text():
+              raise SystemExit("Quiet timer pause verification failed.")
+          print("Quiet/focus timer now pauses while the screen is off and resumes when it turns on.")
           PY
 
       - name: Detect Android project
